@@ -450,7 +450,7 @@ fun RestoreAppsConfigScreen(
                         }
                     },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 )
             }
             item(key = "apps_header") {
