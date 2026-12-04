@@ -467,14 +467,16 @@ fun RestoreAppsConfigScreen(
                 }
             } else {
                 val totalAppRows = backupDetails.size + 1
-                item(key = "apps_select_all") {
-                    io.github.hddq.restoid.ui.shared.SelectAllListItem(
-                        isChecked = isAllSelected,
-                        subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
-                        onClick = { showBulkRestoreTypesSheet = true },
-                        onToggle = viewModel::toggleAllRestoreSelection,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
-                    )
+                if (searchQuery.isBlank()) {
+                    item(key = "apps_select_all") {
+                        io.github.hddq.restoid.ui.shared.SelectAllListItem(
+                            isChecked = isAllSelected,
+                            subtitle = buildSelectedRestoreTypesSummary(selectableBackupDetails, uiState.appRestoreTypes, uiState.restoreTypes, context),
+                            onClick = { showBulkRestoreTypesSheet = true },
+                            onToggle = viewModel::toggleAllRestoreSelection,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalAppRows)
+                        )
+                    }
                 }
                 itemsIndexed(uiState.backupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
                     RestoreAppListItem(

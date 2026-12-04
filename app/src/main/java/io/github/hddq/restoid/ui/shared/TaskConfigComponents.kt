@@ -715,8 +715,8 @@ fun BackupConfigScreen(
         }
     }
 
-    val isAllSelected = remember(filteredApps) {
-        filteredApps.isNotEmpty() && filteredApps.all { it.isSelected }
+    val isAllSelected = remember(apps) {
+        apps.isNotEmpty() && apps.all { it.isSelected }
     }
     val selectAllSubtitle = remember(apps, appBackupTypes, backupTypes, context) {
         buildSelectedBackupTypesSummary(apps, appBackupTypes, backupTypes, context)
@@ -797,14 +797,16 @@ fun BackupConfigScreen(
                 }
             } else {
                 val totalRows = filteredApps.size + 1
-                item(key = "select_all", contentType = "select_all") {
-                    SelectAllListItem(
-                        isChecked = isAllSelected,
-                        subtitle = selectAllSubtitle,
-                        onClick = { showBulkBackupTypesSheet = true },
-                        onToggle = onToggleAllApps,
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
-                    )
+                if (searchQuery.isBlank()) {
+                    item(key = "select_all", contentType = "select_all") {
+                        SelectAllListItem(
+                            isChecked = isAllSelected,
+                            subtitle = selectAllSubtitle,
+                            onClick = { showBulkBackupTypesSheet = true },
+                            onToggle = onToggleAllApps,
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+                        )
+                    }
                 }
                 itemsIndexed(
                     items = filteredApps,
