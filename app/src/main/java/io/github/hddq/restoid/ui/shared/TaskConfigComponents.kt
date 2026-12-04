@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DateRange
@@ -83,6 +84,7 @@ import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SdCard
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -686,6 +688,7 @@ fun BackupConfigScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedAppPackageName by remember { mutableStateOf<String?>(null) }
     var showBulkBackupTypesSheet by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
     DisposableEffect(lifecycleOwner) {
@@ -700,8 +703,20 @@ fun BackupConfigScreen(
         }
     }
 
-    val isAllSelected = remember(apps) {
-        apps.isNotEmpty() && apps.all { it.isSelected }
+    val filteredApps = remember(apps, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) {
+            apps
+        } else {
+            apps.filter { app ->
+                app.name.contains(query, ignoreCase = true) ||
+                    app.packageName.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    val isAllSelected = remember(filteredApps) {
+        filteredApps.isNotEmpty() && filteredApps.all { it.isSelected }
     }
     val selectAllSubtitle = remember(apps, appBackupTypes, backupTypes, context) {
         buildSelectedBackupTypesSummary(apps, appBackupTypes, backupTypes, context)
@@ -732,7 +747,6 @@ fun BackupConfigScreen(
                 }
             }
         } else {
-            val totalRows = apps.size + 1
             item(key = "include_new_apps", contentType = "include_new_apps") {
                 TaskRow(
                     title = stringResource(R.string.backup_include_new_apps_title),
@@ -747,20 +761,56 @@ fun BackupConfigScreen(
             item(key = "header", contentType = "header") {
                 ExpressiveSectionHeader(title = stringResource(R.string.apps_title))
             }
-            item(key = "select_all", contentType = "select_all") {
-                SelectAllListItem(
-                    isChecked = isAllSelected,
-                    subtitle = selectAllSubtitle,
-                    onClick = { showBulkBackupTypesSheet = true },
-                    onToggle = onToggleAllApps,
-                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+            item(key = "apps_search", contentType = "apps_search") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.search_apps)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.cd_clear_search)
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                 )
             }
-            itemsIndexed(
-                items = apps,
-                key = { _, app -> app.packageName },
-                contentType = { _, _ -> "app_item" }
-            ) { index, app ->
+            if (filteredApps.isEmpty()) {
+                if (searchQuery.isNotBlank()) {
+                    item(key = "apps_no_results", contentType = "apps_no_results") {
+                        Text(
+                            stringResource(R.string.no_apps_match_search),
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                val totalRows = filteredApps.size + 1
+                item(key = "select_all", contentType = "select_all") {
+                    SelectAllListItem(
+                        isChecked = isAllSelected,
+                        subtitle = selectAllSubtitle,
+                        onClick = { showBulkBackupTypesSheet = true },
+                        onToggle = onToggleAllApps,
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = totalRows)
+                    )
+                }
+                itemsIndexed(
+                    items = filteredApps,
+                    key = { _, app -> app.packageName },
+                    contentType = { _, _ -> "app_item" }
+                ) { index, app ->
                 val currentAppBackupTypes = appBackupTypes[app.packageName] ?: backupTypes
                 val itemSubtitle = if (currentAppBackupTypes == backupTypes) {
                     defaultBackupTypesSummary
@@ -777,6 +827,7 @@ fun BackupConfigScreen(
                     shapes = ListItemDefaults.segmentedShapes(index = index + 1, count = totalRows),
                     modifier = Modifier.animateItem()
                 )
+            }
             }
         }
     }
