@@ -375,12 +375,12 @@ fun RestoreAppsConfigScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
-    val filteredBackupDetails = remember(backupDetails, searchQuery) {
+    val filteredBackupDetails = remember(uiState.backupDetails, searchQuery) {
         val query = searchQuery.trim()
         if (query.isEmpty()) {
-            backupDetails
+            uiState.backupDetails
         } else {
-            backupDetails.filter { detail ->
+            uiState.backupDetails.filter { detail ->
                 detail.appInfo.name.contains(query, ignoreCase = true) ||
                     detail.appInfo.packageName.contains(query, ignoreCase = true)
             }
@@ -427,7 +427,6 @@ fun RestoreAppsConfigScreen(
                 )
             }
         } else {
-            val totalAppRows = uiState.backupDetails.size + 1
             item(key = "apps_search") {
                 OutlinedTextField(
                     value = searchQuery,
@@ -466,7 +465,7 @@ fun RestoreAppsConfigScreen(
                     }
                 }
             } else {
-                val totalAppRows = backupDetails.size + 1
+                val totalAppRows = uiState.backupDetails.size + 1
                 if (searchQuery.isBlank()) {
                     item(key = "apps_select_all") {
                         io.github.hddq.restoid.ui.shared.SelectAllListItem(
@@ -478,7 +477,7 @@ fun RestoreAppsConfigScreen(
                         )
                     }
                 }
-                itemsIndexed(uiState.backupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
+                itemsIndexed(filteredBackupDetails, key = { _, detail -> detail.appInfo.packageName }) { index, detail ->
                     RestoreAppListItem(
                         detail = detail,
                         allowDowngrade = uiState.allowDowngrade,
