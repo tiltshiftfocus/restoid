@@ -33,6 +33,8 @@ import io.github.hddq.restoid.model.WifiNetworksBackupMetadata
 import io.github.hddq.restoid.model.toCalendarInfo
 import io.github.hddq.restoid.model.toContactAccountInfo
 import io.github.hddq.restoid.ui.shared.AppSortOrder
+import io.github.hddq.restoid.ui.shared.backedUpItemLabels
+import io.github.hddq.restoid.ui.shared.buildBackedUpItemsIndex
 import io.github.hddq.restoid.ui.shared.sortBackupDetails
 import io.github.hddq.restoid.work.DeviceDataRestoreSelection
 import io.github.hddq.restoid.work.OperationWorkRepository
@@ -306,36 +308,41 @@ class RestoreViewModel(
         val details = if (appMetadataMap.isEmpty()) emptyList<BackupDetail>() else {
             val appInfoMap = appInfoRepository.getAppInfoForPackages(appMetadataMap.keys.toList()).associateBy { it.packageName }
 
-            appMetadataMap.map { (packageName, appMeta) ->
-                val appInfo = appInfoMap[packageName]
-                val items = findBackedUpItems(
-                    snapshot = snapshot,
-                    pkg = packageName,
-                    hasPermissionBackup = appMeta.grantedRuntimePermissions.isNotEmpty(),
-                    hasSpecialAccessBackup = appMeta.hasSpecialAccessBackup(),
-                    hasAccessibilityBackup = appMeta.hasAccessibilityBackup(),
-                    hasSsaidBackup = appMeta.hasSsaidBackup()
-                )
+            // CPU bound: one pass over the snapshot paths plus sorting is done off the main thread
+            // so that large snapshots do not freeze the list.
+            withContext(Dispatchers.Default) {
+                val backedUpItemsIndex = buildBackedUpItemsIndex(snapshot)
+                appMetadataMap.map { (packageName, appMeta) ->
+                    val appInfo = appInfoMap[packageName]
+                    val items = backedUpItemLabels(
+                        resolveLabel = application::getString,
+                        types = backedUpItemsIndex[packageName],
+                        hasPermissionBackup = appMeta.grantedRuntimePermissions.isNotEmpty(),
+                        hasSpecialAccessBackup = appMeta.hasSpecialAccessBackup(),
+                        hasAccessibilityBackup = appMeta.hasAccessibilityBackup(),
+                        hasSsaidBackup = appMeta.hasSsaidBackup()
+                    )
 
-                val isInstalled = appInfo != null
-                val isDowngrade = if (isInstalled) {
-                    appMeta.versionCode < appInfo.versionCode
-                } else {
-                    false
-                }
+                    val isInstalled = appInfo != null
+                    val isDowngrade = if (isInstalled) {
+                        appMeta.versionCode < appInfo.versionCode
+                    } else {
+                        false
+                    }
 
-                val finalAppInfo = appInfo ?: AppInfo(
-                    name = appMeta.appName ?: packageName,
-                    packageName = packageName,
-                    versionName = appMeta.versionName,
-                    versionCode = appMeta.versionCode,
-                    icon = application.packageManager.defaultActivityIcon,
-                    apkPaths = emptyList(),
-                    isSelected = true,
-                    firstInstallTime = 0L
-                )
+                    val finalAppInfo = appInfo ?: AppInfo(
+                        name = appMeta.appName ?: packageName,
+                        packageName = packageName,
+                        versionName = appMeta.versionName,
+                        versionCode = appMeta.versionCode,
+                        icon = application.packageManager.defaultActivityIcon,
+                        apkPaths = emptyList(),
+                        isSelected = true,
+                        firstInstallTime = 0L
+                    )
 
-                BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled)
+                    BackupDetail(finalAppInfo, items, appMeta.versionName, appMeta.versionCode, appMeta.size, isDowngrade, isInstalled)
+                }.let { sortBackupDetails(it, _uiState.value.sortOrder) }
             }
         }
 
@@ -349,7 +356,7 @@ class RestoreViewModel(
         _uiState.update { state ->
             state.copy(
                 metadata = metadata,
-                backupDetails = sortBackupDetails(details, state.sortOrder),
+                backupDetails = details,
                 appRestoreTypes = details.associate { detail ->
                     detail.appInfo.packageName to (state.appRestoreTypes[detail.appInfo.packageName] ?: state.restoreTypes)
                 },
@@ -574,40 +581,6 @@ class RestoreViewModel(
             slashIndex == 0 -> "/"
             else -> filePath.substring(0, slashIndex)
         }
-    }
-
-    private fun findBackedUpItems(
-        snapshot: SnapshotInfo,
-        pkg: String,
-        hasPermissionBackup: Boolean,
-        hasSpecialAccessBackup: Boolean,
-        hasAccessibilityBackup: Boolean,
-        hasSsaidBackup: Boolean
-    ): List<String> {
-        val items = mutableListOf<String>()
-        snapshot.paths.forEach { path ->
-            when {
-                (path.startsWith("/data/app/") && path.contains("/${pkg}-")) -> if (!items.contains(application.getString(R.string.backup_type_apk))) items.add(application.getString(R.string.backup_type_apk))
-                path == "/data/data/$pkg" || path.matches(Regex("^/data/user/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_data))) items.add(application.getString(R.string.backup_type_data))
-                path.matches(Regex("^/data/user_de/\\d+/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_device_protected_data))) items.add(application.getString(R.string.backup_type_device_protected_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/data/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_type_external_data))) items.add(application.getString(R.string.backup_type_external_data))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/obb/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_obb))) items.add(application.getString(R.string.backup_item_obb))
-                path.matches(Regex("^/storage/emulated/\\d+/Android/media/${Regex.escape(pkg)}$")) -> if (!items.contains(application.getString(R.string.backup_item_media))) items.add(application.getString(R.string.backup_item_media))
-            }
-        }
-        if (hasPermissionBackup && !items.contains(application.getString(R.string.backup_item_permissions))) {
-            items.add(application.getString(R.string.backup_item_permissions))
-        }
-        if (hasSpecialAccessBackup && !items.contains(application.getString(R.string.backup_item_special_access))) {
-            items.add(application.getString(R.string.backup_item_special_access))
-        }
-        if (hasAccessibilityBackup && !items.contains(application.getString(R.string.backup_item_accessibility))) {
-            items.add(application.getString(R.string.backup_item_accessibility))
-        }
-        if (hasSsaidBackup && !items.contains(application.getString(R.string.backup_item_ssaid))) {
-            items.add(application.getString(R.string.backup_item_ssaid))
-        }
-        return if (items.isNotEmpty()) items else listOf(application.getString(R.string.backup_item_unknown))
     }
 
     fun startRestore() {
